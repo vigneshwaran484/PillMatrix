@@ -1,256 +1,90 @@
-# PillMatrix - Marketing Website
+# Health Stack — 1 Person, 1 QR
 
-A professional, modern marketing website for PillMatrix, an AI-powered prescription management and healthcare coordination platform.
+A consent-first digital health record. Every patient gets a unique **Patient ID + QR code**.
+At any hospital, pharmacy or lab, the provider scans the QR (or types the ID), the patient
+approves the request on their phone, and the provider gets **time-boxed, role-scoped** access
+to the patient's history. Prescriptions, lab orders and results flow straight back into the
+patient's own timeline.
 
-## 🎯 Project Overview
+> Team project (3 members). Started as **PillMatrix** during a 24-hour hackathon
+> (VIT × Gemini, track given on the spot, built on Firebase), then redesigned as Health Stack
+> on Supabase/PostgreSQL. Ideas, building and debugging were shared across the team.
 
-PillMatrix is designed to eliminate prescription errors, improve patient medication adherence, and create a secure, unified communication loop between doctors, labs, pharmacists, and patients.
+## The problem
 
-This website serves as the public face of PillMatrix, showcasing the platform's features, benefits, and value proposition to healthcare professionals and institutions.
+Medical history lives on paper. Travel, forget a prescription or switch hospitals, and you
+repeat scans, X-rays and tests because the new doctor can't see the old results. Pharmacists
+rightly refuse prescription-only medicines without the slip. In an emergency, nobody knows
+your allergies or current medication.
 
-## 🏗️ Project Structure
+## How it works
 
 ```
-src/
-├── components/
-│   ├── Navbar.tsx          # Responsive navigation header
-│   └── Footer.tsx          # Multi-column footer with links
-├── pages/
-│   ├── Home.tsx            # Landing page with hero section
-│   ├── HowItWorks.tsx      # Role-based workflow explanation
-│   ├── Features.tsx        # Detailed feature showcase
-│   ├── ForInstitutions.tsx # Enterprise solutions page
-│   ├── Security.tsx        # Security & compliance page
-│   ├── Contact.tsx         # Contact form & FAQ
-│   └── Login.tsx           # Authentication portal
-├── App.tsx                 # Main app component with routing
-├── main.tsx                # React entry point
-└── index.css               # Global styles and Tailwind
+Provider scans patient QR / enters Patient ID
+        │
+        ▼
+Consent request (PENDING) ──► realtime prompt on the patient's phone
+        │
+   APPROVE ─► access granted: time-boxed (e.g. 30 min), scoped to the provider's role
+   DENY / timeout ─► no access
 ```
 
-## 🎨 Design System
+- **Doctor:** reads history, writes diagnosis + prescription, orders labs. Every prescription
+  passes a **safety check** (allergy conflicts, including drug-class allergies, and interactions with active medications) before it is saved.
+- **Pharmacist** *(designed here; screens in v1)* sees only the prescription and the prescribing doctor; can propose an
+  alternative medicine, which the patient accepts or rejects.
+- **Lab** *(designed here; screens in v1)* sees only the ordered test and uploads the result to the patient's timeline.
+- **Emergency break-glass:** a verified clinician can open emergency-relevant records for an
+  unconscious patient. Access is time-boxed, every action is logged immutably, and the patient
+  is notified and re-verifies later before the notes are merged into their record.
+- **Daily check-in** for at-risk patients, confirmed with a WebAuthn platform authenticator
+  (fingerprint/face) so it proves the *patient* checked in; a missed check-in notifies a caregiver.
 
-### Color Palette
-- **Primary Blue**: `#4A90E2` - Main brand color
-- **Secondary Teal**: `#50E3C2` - Success states and accents
-- **Accent Orange**: `#F5A623` - Call-to-action buttons
-- **Background**: `#F7F9FA` - Light neutral background
+The full design (actors, state machines, data model) is in [workflow.md](workflow.md).
 
-### Typography
-- Font Family: Inter (Google Fonts)
-- Responsive sizing for mobile and desktop
-- Clear hierarchy with bold headings
+## What is built (status)
 
-### Components
-- Responsive navigation with mobile menu
-- Hero sections with gradient backgrounds
-- Feature cards with hover effects
-- Role-based tabbed interfaces
-- Contact forms with validation
-- Testimonial sections
-- Pricing tables
+| Area | Status |
+|---|---|
+| Registration, roles, Patient ID + QR, QR scanner | built |
+| Consent gate with realtime approval, expiry | built |
+| Patient app: home, history timeline, activity log, consent prompts, check-in | built |
+| Doctor: consult, prescription composer with safety check, AI record summary | built |
+| Emergency break-glass + emergency audit log | built |
+| Pharmacist and lab screens | DB tables + RPCs here; full dashboards exist in the PillMatrix (v1) codebase, not yet ported |
+| Caregiver dashboard, SMS/phone escalation, ABDM (ABHA) integration | roadmap |
 
-## 🚀 Getting Started
+## Security model
 
-### Prerequisites
-- Node.js 16+ and npm/yarn
+Authorization lives in the database, not the UI:
 
-### Installation
+- **Row-Level Security on 18 tables, 45 policies.** Helper functions such as `has_consent()`,
+  `has_emergency_access()`, `is_verified_provider()` and `is_caregiver_of()` decide every read/write.
+- Sensitive steps run as Postgres RPCs (`request_consent`, `safety_check`,
+  `start_emergency_access`, `merge_emergency_access`, `expire_stale_consents`).
+- The emergency-access action log is append-only (a trigger blocks updates and deletes).
+- AI keys stay server-side (`server/ai.js`); the app works without AI, falling back to
+  rules-only safety checks and no summary.
 
-1. Install dependencies:
+## Stack
+
+React 18 + Vite + Tailwind (PWA) · Supabase (PostgreSQL, Auth, Realtime, RLS) ·
+Express API for AI calls (Groq or Gemini) · `qrcode` / `html5-qrcode` · WebAuthn
+
+## Run locally
+
 ```bash
 npm install
+cp .env.example .env          # fill in the values printed by the next step
+npm run db:start              # local Supabase (needs Docker + Supabase CLI)
+npm run db:reset              # apply migrations + seed data
+npm run dev                   # web on :5173, AI API on :8787
 ```
 
-2. Start the development server:
-```bash
-npm run dev
-```
+## Background
 
-The site will open at `http://localhost:3000`
-
-### Build for Production
-
-```bash
-npm run build
-```
-
-This creates an optimized build in the `dist` folder.
-
-### Preview Production Build
-
-```bash
-npm run preview
-```
-
-## 📄 Pages
-
-### Home Page
-- Hero section with main value proposition
-- Problem statement with statistics
-- Solution overview showing the unified care circle
-- 4-step journey overview
-- Testimonials from healthcare professionals
-- Final call-to-action
-
-### How It Works
-- Role-based tabbed interface
-- Detailed workflows for:
-  - Doctors: Prescription digitization and verification
-  - Patients: Medication management and reminders
-  - Pharmacists: Prescription validation and dispensing
-  - Lab Technicians: Report upload and notifications
-- Key benefits section
-- Call-to-action
-
-### Features
-- 8 core features with detailed descriptions:
-  - AI-Powered OCR
-  - Smart Drug Interaction Checking
-  - Instant Digital Prescriptions
-  - Unified Health Records
-  - AI-Powered Patient Assistant
-  - Bio-Equivalence Analysis
-  - Smart Medication Reminders
-  - QR Code Patient Access
-- Technology stack overview
-- Integration capabilities
-
-### For Institutions
-- Enterprise benefits and ROI metrics
-- Implementation roadmap
-- Success case studies
-- Flexible pricing plans
-- Enterprise call-to-action
-
-### Security
-- Security pillars (Encryption, HIPAA, Audits)
-- Data privacy and control
-- Government ID verification explanation
-- Compliance certifications
-- Infrastructure security details
-- Incident response procedures
-
-### Contact
-- Contact information
-- Contact form with validation
-- FAQ section covering common questions
-- Call-to-action
-
-### Login/Register
-- Sign-in form
-- Role-based registration:
-  - Patient
-  - Doctor
-  - Pharmacist
-  - Lab Technician
-- Government ID field for professionals
-- Password visibility toggle
-- Terms and conditions acceptance
-
-## 🛠️ Technologies Used
-
-- **React 18** - UI framework
-- **TypeScript** - Type safety
-- **React Router v6** - Client-side routing
-- **Tailwind CSS** - Utility-first styling
-- **Vite** - Fast build tool
-- **Heroicons** - Beautiful SVG icons
-- **PostCSS** - CSS processing
-
-## 📱 Responsive Design
-
-The website is fully responsive and optimized for:
-- Mobile devices (320px and up)
-- Tablets (768px and up)
-- Desktop (1024px and up)
-
-## ♿ Accessibility
-
-- Semantic HTML structure
-- ARIA labels for interactive elements
-- Keyboard navigation support
-- Color contrast compliance
-- Form labels and error messages
-
-## 🔒 Security Features
-
-- HIPAA compliance information
-- Data encryption details
-- Government ID verification for professionals
-- Secure form handling
-- Privacy policy links
-
-## 📊 Analytics Ready
-
-The website structure supports easy integration with:
-- Google Analytics
-- Mixpanel
-- Segment
-- Other analytics platforms
-
-## 🚢 Deployment
-
-### Netlify
-```bash
-npm run build
-# Deploy the dist folder to Netlify
-```
-
-### Vercel
-```bash
-npm run build
-# Connect your repository to Vercel
-```
-
-### Docker
-```dockerfile
-FROM node:18-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
-EXPOSE 3000
-CMD ["npm", "run", "preview"]
-```
-
-## 📝 Environment Variables
-
-Create a `.env.local` file for local development:
-```
-VITE_API_URL=https://api.pillmatrix.com
-VITE_ANALYTICS_ID=your-analytics-id
-```
-
-## 🤝 Contributing
-
-1. Create a feature branch (`git checkout -b feature/amazing-feature`)
-2. Commit your changes (`git commit -m 'Add amazing feature'`)
-3. Push to the branch (`git push origin feature/amazing-feature`)
-4. Open a Pull Request
-
-## 📄 License
-
-This project is proprietary and confidential.
-
-## 📧 Support
-
-For questions or support, contact: hello@pillmatrix.com
-
-## 🎯 Future Enhancements
-
-- [ ] Blog section
-- [ ] Case study details page
-- [ ] Webinar registration
-- [ ] API documentation
-- [ ] Mobile app showcase
-- [ ] Video demonstrations
-- [ ] Live chat support
-- [ ] Multi-language support
-- [ ] Dark mode
-- [ ] Advanced animations
-
----
-
-**PillMatrix** - Transforming Healthcare Through Intelligent Prescription Management
+PillMatrix (v1) was built on Firebase with a React web portal for doctors, pharmacists and
+labs and a React Native patient app. After a mentor pointed us to India's ABDM / ABHA health
+ID, we redesigned it around consent, role-scoping and emergency access, and moved to
+PostgreSQL so access rules could be enforced with RLS. This is a hackathon pilot: one hospital
+network, one central database, not a production medical system.
